@@ -1,0 +1,16 @@
+services:
+  ai-agent-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    container_name: ecommerce-ai-agent-db
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    ports:
+      - "5434:5432"
+    volumes:
+      - ecommerce_ai_agent_pgdata:/var/lib/postgresql/data
+
+volumes:
+  ecommerce_ai_agent_pgdata:

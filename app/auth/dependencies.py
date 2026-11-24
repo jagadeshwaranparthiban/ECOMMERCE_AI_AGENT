@@ -1,0 +1,63 @@
+import os
+from functools import lru_cache
+from pathlib import Path
+import jwt
+from fastapi import Depends, HTTPException, status
+from jwt.exceptions import InvalidTokenError
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
+security = HTTPBearer()
+
+
+@lru_cache(maxsize=1)
+def get_public_key():
+    """
+    Load RSA public key once and reuse it.
+    """
+
+    public_key_path = os.getenv(
+        "JWT_PUBLIC_KEY_PATH",
+        "jwt-keys/public_key.pem"
+    )
+
+    return Path(public_key_path).read_text()
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> dict:
+    """
+    Validate JWT and return authenticated user's claims.
+    """
+
+    try:
+        public_key = get_public_key()
+        token = credentials.credentials
+        payload = jwt.decode(
+            token,
+            public_key,
+            algorithms=["RS256"],
+            options={
+                "require": ["sub", "exp"]
+            }
+        )
+
+        user_id = payload.get("sub")
+
+        if not user_id:
+            raise InvalidTokenError("Missing subject claim")
+
+        return {
+            **payload,
+            "user_id": user_id
+        }
+
+    except InvalidTokenError:
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired access token",
+            headers={
+                "WWW-Authenticate": "Bearer"
+            }
+        )
