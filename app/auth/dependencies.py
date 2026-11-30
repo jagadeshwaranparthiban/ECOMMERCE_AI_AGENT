@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException, status
 from jwt.exceptions import InvalidTokenError
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 
 @lru_cache(maxsize=1)
@@ -24,7 +24,7 @@ def get_public_key():
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> dict:
     """
     Validate JWT and return authenticated user's claims.
@@ -32,7 +32,11 @@ def get_current_user(
 
     try:
         public_key = get_public_key()
-        token = credentials.credentials
+        token = (credentials.credentials if credentials is not None else None)
+
+        if token is None:
+            return {}
+        
         payload = jwt.decode(
             token,
             public_key,
@@ -49,7 +53,8 @@ def get_current_user(
 
         return {
             **payload,
-            "user_id": user_id
+            "user_id": user_id,
+            "access_token": token
         }
 
     except InvalidTokenError:

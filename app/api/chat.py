@@ -39,6 +39,7 @@ def chat(
         default=None,
         alias="ai_session_id",
     ),
+    current_user: dict | None = Depends(get_current_user)
 ):
 
     try:
@@ -63,11 +64,20 @@ def chat(
         path="/",
     )
 
+    user_id = current_user["sub"] if current_user else None
+    user_role = current_user.get("role") if current_user else None
+    
     if request.conversation_id is None:
-        conversation = create_conversation(
-            db=db,
-            anonymous_session_id=anonymous_session_id,
-        )
+        if user_id:
+            conversation = create_conversation(
+                db=db,
+                user_id=user_id,
+            )
+        else:
+            conversation = create_conversation(
+                db=db,
+                anonymous_session_id=anonymous_session_id,
+            )
 
         conversation_history = []
 
@@ -75,6 +85,7 @@ def chat(
         conversation = get_conversation(
             db=db,
             conversation_id=request.conversation_id,
+            user_id=user_id,
             anonymous_session_id=anonymous_session_id,
         )
 
@@ -101,6 +112,12 @@ def chat(
         ai_response = agent_service.process_message(
             message=request.message,
             conversation_history=conversation_history,
+            access_token=(current_user.get("token") if current_user else None),
+            user_context={
+                "user_id": user_id,
+                "role": user_role,
+                "is_authenticated": current_user is not None,
+            },
         )
 
     except Exception:
@@ -133,13 +150,19 @@ def chat(
 def claim_conversations(
     response: Response,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict | None = Depends(get_current_user),
     anonymous_session_id: UUID | None = Cookie(
         default=None,
         alias="ai_session_id"
     )
 ):
 
+    if current_user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required to claim conversations.",
+        )
+    
     if anonymous_session_id is None:
         return {
             "message": "No anonymous session found",

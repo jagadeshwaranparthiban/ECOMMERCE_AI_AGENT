@@ -9,11 +9,19 @@ from sqlalchemy import update
 
 def create_conversation(
     db: Session,
-    anonymous_session_id: uuid.UUID,
+    user_id: str | None = None,
+    anonymous_session_id: uuid.UUID | None = None,
 ) -> Conversation:
-    conversation = Conversation(
-        anonymous_session_id=anonymous_session_id,
-    )
+    
+    if user_id is not None:
+        conversation = Conversation(
+            user_id=user_id,
+        )
+
+    else:
+        conversation = Conversation(
+            anonymous_session_id=anonymous_session_id,
+        )
 
     db.add(conversation)
     db.commit()

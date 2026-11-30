@@ -10,6 +10,10 @@ class CustomerChatState(BaseModel):
     message: str = ""
     conversation_history: list[dict[str, str]] = Field(default_factory=list)
     response: str = ""
+    access_token: str | None = None
+    user_context: dict[str, Any] = Field(
+        default_factory=dict
+    )
 
 
 class CustomerChatFlow(Flow[CustomerChatState]):
