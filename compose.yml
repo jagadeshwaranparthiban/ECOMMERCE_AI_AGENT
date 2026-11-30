@@ -12,5 +12,22 @@ services:
     volumes:
       - ecommerce_ai_agent_pgdata:/var/lib/postgresql/data
 
+
+  llm-gateway:
+    image: ghcr.io/berriai/litellm:main-stable
+    restart: unless-stopped
+    container_name: ecommerce-llm-gateway
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      - AWS_REGION=${AWS_REGION}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
+      - BEDROCK_MODEL_ID=${BEDROCK_MODEL_ID}
+    volumes:
+      - ./llm_gateway/config.yaml:/app/config.yaml:ro
+    ports:
+      - "4000:4000"
+
 volumes:
   ecommerce_ai_agent_pgdata:

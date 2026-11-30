@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     database_url: str
     bedrock_model_id: str
 
+    llm_gateway_url: str 
+    llm_gateway_model: str 
+    litellm_master_key: str 
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

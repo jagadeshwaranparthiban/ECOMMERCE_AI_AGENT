@@ -7,6 +7,8 @@ def create_customer_agent() -> Agent:
     llm = LLM(
         model=f"bedrock/{settings.bedrock_model_id}",
         region_name=settings.aws_region,
+        base_url=settings.llm_gateway_url,
+        api_key=settings.litellm_master_key,
         temperature=0.2,
         max_tokens=1024,
     )
