@@ -21,8 +21,18 @@ class CustomerChatFlow(Flow[CustomerChatState]):
     @start()
     def process_customer_message(self) -> str:
 
+        print("=== AGENT AUTH CONTEXT ===")
+        print("User context:", self.state.user_context)
+        print("Authenticated:", self.state.user_context.get("is_authenticated"))
+        print("Role:", self.state.user_context.get("role"))
+        print("Access token present:", bool(self.state.access_token))
+        print("==========================")
+        
         # Create the existing customer agent
-        agent = create_customer_agent()
+        agent = create_customer_agent(
+            access_token=self.state.access_token,
+            user_context=self.state.user_context,
+        )
 
         # Format previous conversation history
         formatted_history = format_conversation_history(

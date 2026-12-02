@@ -32,12 +32,21 @@ class CreateProductTool(BaseTool):
 
     name: str = "create_product"
 
-    description: str = (
-        "Creates a new product in the e-commerce catalog. "
-        "This operation is restricted to administrators. "
-        "Use this tool only when an authorized administrator "
-        "explicitly requests product creation."
-    )
+    description: str = """
+    Creates a new product in the e-commerce catalog.
+
+    Use this tool whenever an authorized administrator requests
+    adding or creating a product.
+
+    Required inputs:
+    - name: Product name
+    - description: Short product description
+    - category: Product category (uppercase enum value)
+    - price: Product price
+
+    The operation is performed through the product-command
+    microservice. Returns the result of the creation operation.
+    """
 
     args_schema: Type[BaseModel] = CreateProductInput
 
@@ -94,14 +103,8 @@ class CreateProductTool(BaseTool):
 
 
         try:
-            print("JWT present:", bool(self.access_token))
-            print("JWT length:", len(self.access_token))
-            print("JWT prefix:", self.access_token[:15])
-
-            print("Request URL:", url)
-            print("Authorization header present:", "Authorization" in headers)
             
-            with httpx.Client(timeout=10.0) as client:
+            with httpx.Client(timeout=20.0) as client:
                 response = client.post(
                     url,
                     json=payload,

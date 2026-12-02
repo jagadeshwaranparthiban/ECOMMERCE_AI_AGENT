@@ -42,18 +42,20 @@ def get_current_user(
             public_key,
             algorithms=["RS256"],
             options={
-                "require": ["sub", "exp"]
+                "require": ["sub", "exp", "role"]
             }
         )
 
         user_id = payload.get("sub")
+        role = payload.get("role")
 
-        if not user_id:
-            raise InvalidTokenError("Missing subject claim")
+        if not user_id or not role:
+            raise InvalidTokenError("Missing required claims")
 
         return {
             **payload,
             "user_id": user_id,
+            "role": role,
             "access_token": token
         }
 

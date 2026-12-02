@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.database.dependencies import get_db
 from app.auth.dependencies import get_current_user
+
 from app.repositories.conversation_repository import (
     create_conversation,
     get_conversation,
@@ -17,6 +18,9 @@ from app.repositories.conversation_repository import (
 from app.services.agent_service import AgentService
 from app.schemas.chat import ChatRequest, ChatResponse
 import logging
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
+security = HTTPBearer(auto_error=False)
 
 router = APIRouter(
     prefix="/api/ai",
@@ -39,6 +43,7 @@ def chat(
         default=None,
         alias="ai_session_id",
     ),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
     current_user: dict | None = Depends(get_current_user)
 ):
 
@@ -66,7 +71,8 @@ def chat(
 
     user_id = current_user["sub"] if current_user else None
     user_role = current_user.get("role") if current_user else None
-    
+    access_token = credentials.credentials if credentials else None
+
     if request.conversation_id is None:
         if user_id:
             conversation = create_conversation(
@@ -112,7 +118,7 @@ def chat(
         ai_response = agent_service.process_message(
             message=request.message,
             conversation_history=conversation_history,
-            access_token=(current_user.get("token") if current_user else None),
+            access_token=access_token,
             user_context={
                 "user_id": user_id,
                 "role": user_role,

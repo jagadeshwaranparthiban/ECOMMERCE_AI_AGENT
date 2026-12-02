@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     database_url: str
     bedrock_model_id: str
 
+    kong_base_url: str
+    
     llm_gateway_url: str 
     llm_gateway_model: str 
     litellm_master_key: str 
