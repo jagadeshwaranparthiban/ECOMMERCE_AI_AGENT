@@ -36,11 +36,6 @@ def create_customer_agent(
 
         tools.extend(admin_tools)
 
-    print("=== AGENT TOOL REGISTRATION ===")
-    print("Is admin:", is_admin)
-    print("Available tools:", [tool.name for tool in tools])
-    print("===============================")
-
     agent = Agent(
         role="E-Commerce Customer Assistant",
         goal=(
@@ -74,7 +69,32 @@ def create_customer_agent(
             - Never claim that a product was created unless the tool
                 confirms successful creation.
 
-            3. Authorization:
+            3. Product update:
+            - If the user requests updating or modifying a product,
+                check whether the update_product tool is available.
+            - If update_product is unavailable, explain that updating
+                products requires administrator privileges.
+            - Never ask an authenticated administrator to confirm
+                their permissions again.
+            - If the user does not provide a product_id, use
+                get_product_by_name first to retrieve the product and
+                obtain its id.
+            - If get_product_by_name finds no matching product or
+                returns ambiguous results, clearly inform the user and
+                ask for clarification or the exact product_id rather
+                than guessing an ID.
+            - Invoke update_product with product_id and only the
+                fields the user explicitly wants to change (name,
+                description, category, price).
+            - Do not fabricate or overwrite unmentioned fields.
+            - Report the output returned by update_product. If
+                update_product returns an API or validation error,
+                report that error directly and do not claim the tool
+                is unavailable.
+            - Never claim that a product was updated unless
+                update_product confirms successful update.
+
+            4. Authorization:
             - Only perform catalog mutations when the corresponding
                 administrative tool is available.
             - If the tool is unavailable, explain that the operation
@@ -82,7 +102,7 @@ def create_customer_agent(
             - Never ask an authenticated administrator to confirm
                 their permissions again.
 
-            4. Security:
+            5. Security:
             - Never expose access tokens or internal authentication data.
             - Never attempt to bypass backend authorization.
             """

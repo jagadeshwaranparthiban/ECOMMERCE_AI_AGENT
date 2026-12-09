@@ -1,4 +1,5 @@
 import json
+from urllib.parse import quote
 from crewai.tools import tool
 from app.clients.gateway_client import GatewayClient
 
@@ -16,7 +17,7 @@ def create_product_tools():
         view the catalog, or asks what products are available.
         """
 
-        result = gateway.get("/api/products/query/get")
+        result = gateway.get("/api/products/query/get/all")
 
         return json.dumps(result, default=str)
 
@@ -30,7 +31,7 @@ def create_product_tools():
         """
 
         result = gateway.get(
-            f"/api/products/query/get_id/{product_id}"
+            f"/api/products/query/get/{product_id}"
         )
 
         return json.dumps(result, default=str)
@@ -44,8 +45,25 @@ def create_product_tools():
         a product with a known name.
         """
 
+        encoded_name = quote(name.strip(), safe="")
         result = gateway.get(
-            f"/api/products/query/get_name/{name}"
+            f"/api/products/query/get/name/{encoded_name}"
+        )
+
+        return json.dumps(result, default=str)
+
+    @tool("get_products_by_category")
+    def get_products_by_category(category: str) -> str:
+        """
+        Retrieve products belonging to a specific category.
+
+        Use this tool when the user asks for products in a given
+        category (for example, ELECTRONICS or CLOTHING).
+        """
+
+        encoded_category = quote(category.strip(), safe="")
+        result = gateway.get(
+            f"/api/products/query/get/category/{encoded_category}"
         )
 
         return json.dumps(result, default=str)
@@ -53,5 +71,6 @@ def create_product_tools():
     return [
         get_all_products,
         get_product_by_id,
-        get_product_by_name
+        get_product_by_name,
+        get_products_by_category,
     ]

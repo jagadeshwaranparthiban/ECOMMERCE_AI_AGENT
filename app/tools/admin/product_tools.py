@@ -167,6 +167,246 @@ class CreateProductTool(BaseTool):
             )
 
 
+class UpdateProductInput(BaseModel):
+    product_id: int = Field(
+        gt=0,
+        description="Unique ID of the product to update. Must be greater than zero.",
+    )
+
+    name: str | None = Field(
+        default=None,
+        description="Updated name of the product.",
+    )
+
+    description: str | None = Field(
+        default=None,
+        description="Updated description of the product.",
+    )
+
+    category: str | None = Field(
+        default=None,
+        description=(
+            "Updated product category (uppercase enum value supported "
+            "by the product catalog)."
+        ),
+    )
+
+    price: Decimal | None = Field(
+        default=None,
+        gt=0,
+        description="Updated product price. Must be greater than zero.",
+    )
+
+
+class UpdateProductTool(BaseTool):
+
+    name: str = "update_product"
+
+    description: str = """
+    Updates an existing product in the e-commerce catalog.
+
+    Use this tool whenever an authorized administrator requests
+    updating or modifying an existing product's details.
+
+    Required inputs:
+    - product_id: Unique ID of the product to update
+
+    Optional inputs (provide only the fields to change):
+    - name: Updated product name
+    - description: Updated product description
+    - category: Updated product category (uppercase enum value)
+    - price: Updated product price (must be greater than zero)
+
+    The operation is performed through the product-command
+    microservice. Returns the updated product details.
+    """
+
+    args_schema: Type[BaseModel] = UpdateProductInput
+
+    # Internal credential. Not part of the LLM input schema.
+    access_token: str = Field(
+        exclude=True,
+        repr=False,
+    )
+
+    kong_base_url: str = Field(
+        default="http://localhost:8000",
+        exclude=True,
+        repr=False,
+    )
+
+    def _run(
+        self,
+        product_id: int,
+        name: str | None = None,
+        description: str | None = None,
+        category: str | None = None,
+        price: Decimal | None = None,
+    ) -> str:
+
+        if product_id <= 0:
+            return "Product update failed: product ID must be positive."
+
+        payload: dict[str, str] = {}
+        for field_key, label, value in (
+            ("name", "product name", name),
+            ("description", "description", description),
+            ("category", "category", category),
+        ):
+            if value is not None:
+                stripped = value.strip()
+                if not stripped:
+                    return f"Product update failed: {label} cannot be empty."
+                payload[field_key] = stripped
+
+        if price is not None:
+            if price <= 0:
+                return "Product update failed: price must be positive."
+            payload["price"] = str(price)
+
+        if not payload:
+            return (
+                "Product update failed: "
+                "at least one field (name, description, category, or price) "
+                "must be provided."
+            )
+
+        base_url = self.kong_base_url.rstrip("/")
+        url = f"{base_url}/api/products/command/update/{product_id}"
+
+        headers = {
+            "Authorization": f"Bearer {self.access_token}",
+            "Content-Type": "application/json",
+        }
+
+        try:
+
+            with httpx.Client(timeout=20.0) as client:
+                if len(payload) < 4:
+                    existing_response = client.get(
+                        f"{base_url}/api/products/query/get/{product_id}",
+                        headers={"Accept": "application/json"},
+                    )
+
+                    if existing_response.status_code == 404:
+                        return (
+                            "Product update failed: "
+                            f"product with ID {product_id} was not found."
+                        )
+
+                    if existing_response.status_code != 200:
+                        return (
+                            "Product update failed: could not retrieve existing "
+                            f"product details for ID {product_id}. "
+                            f"HTTP status: {existing_response.status_code}. "
+                            f"Details: {existing_response.text}"
+                        )
+
+                    existing = existing_response.json()
+                    full_payload = {
+                        "name": payload["name"] if "name" in payload else existing.get("name"),
+                        "description": (
+                            payload["description"]
+                            if "description" in payload
+                            else existing.get("description")
+                        ),
+                        "price": (
+                            payload["price"]
+                            if "price" in payload
+                            else (str(existing["price"]) if existing.get("price") is not None else None)
+                        ),
+                        "category": (
+                            payload["category"]
+                            if "category" in payload
+                            else existing.get("category")
+                        ),
+                    }
+
+                    if any(
+                        value is None or (isinstance(value, str) and not value.strip())
+                        for value in full_payload.values()
+                    ):
+                        return (
+                            "Product update failed: existing product details are "
+                            "incomplete and cannot form a full update request."
+                        )
+                else:
+                    full_payload = {
+                        "name": payload["name"],
+                        "description": payload["description"],
+                        "price": payload["price"],
+                        "category": payload["category"],
+                    }
+
+                response = client.patch(
+                    url,
+                    json=full_payload,
+                    headers=headers,
+                )
+
+            if response.status_code == 200:
+                product = response.json()
+
+                return (
+                    "Product updated successfully.\n"
+                    f"Product ID: {product.get('id')}\n"
+                    f"Name: {product.get('name')}\n"
+                    f"Description: {product.get('description')}\n"
+                    f"Category: {product.get('category')}\n"
+                    f"Price: {product.get('price')}"
+                )
+
+            if response.status_code == 401:
+                return (
+                    "Product update failed: "
+                    "authentication is invalid or expired."
+                )
+
+            if response.status_code == 403:
+                return (
+                    "Product update failed: "
+                    "administrator privileges are required."
+                )
+
+            if response.status_code == 404:
+                return (
+                    "Product update failed: "
+                    f"product with ID {product_id} was not found."
+                )
+
+            if response.status_code == 400:
+                return (
+                    "Product update failed because the "
+                    "provided product data is invalid.\n"
+                    f"Details: {response.text}"
+                )
+
+            return (
+                f"Product update failed. "
+                f"HTTP status: {response.status_code}. "
+                f"Details: {response.text}"
+            )
+
+        except httpx.TimeoutException:
+            return (
+                "Product update failed: "
+                "the product service timed out."
+            )
+
+        except httpx.RequestError as exc:
+            return (
+                "Product update failed because the "
+                "product service could not be reached.\n"
+                f"Error: {str(exc)}"
+            )
+
+        except Exception as exc:
+            return (
+                "An unexpected error occurred while "
+                f"updating the product: {str(exc)}"
+            )
+
+
 def create_admin_product_tools(
     access_token: str | None,
     kong_base_url: str = "http://localhost:8000",
@@ -179,5 +419,9 @@ def create_admin_product_tools(
         CreateProductTool(
             access_token=access_token,
             kong_base_url=kong_base_url,
-        )
+        ),
+        UpdateProductTool(
+            access_token=access_token,
+            kong_base_url=kong_base_url,
+        ),
     ]
