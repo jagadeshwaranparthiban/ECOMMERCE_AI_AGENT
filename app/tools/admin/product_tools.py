@@ -1,5 +1,6 @@
 from decimal import Decimal
 from typing import Type
+from urllib.parse import quote
 import httpx
 from pydantic import BaseModel, Field
 from crewai.tools import BaseTool
@@ -407,6 +408,136 @@ class UpdateProductTool(BaseTool):
             )
 
 
+class DeleteProductInput(BaseModel):
+    name: str = Field(
+        description="Name of the product to delete."
+    )
+
+
+class DeleteProductTool(BaseTool):
+
+    name: str = "delete_product"
+
+    description: str = """
+    Deletes an existing product from the e-commerce catalog.
+
+    Use this tool ONLY AFTER you have retrieved the product details
+    (via get_product_by_id or get_product_by_name), shown them to
+    the authorized administrator, and received their explicit
+    confirmation to permanently delete the product. Never call this
+    tool on an initial deletion request before the administrator
+    confirms.
+
+    Required inputs:
+    - name: Exact name of the product to delete
+
+    The operation is performed through the product-command
+    microservice. Returns the result of the deletion operation.
+    """
+
+    args_schema: Type[BaseModel] = DeleteProductInput
+
+    # Internal credential. Not part of the LLM input schema.
+    access_token: str = Field(
+        exclude=True,
+        repr=False,
+    )
+
+    kong_base_url: str = Field(
+        default="http://localhost:8000",
+        exclude=True,
+        repr=False,
+    )
+
+    def _run(self, name: str) -> str:
+        name = name.strip()
+
+        if not name:
+            return "Product deletion failed: product name cannot be empty."
+
+        encoded_name = quote(name, safe="")
+        url = f"{self.kong_base_url.rstrip('/')}/api/products/command/remove/{encoded_name}"
+
+        headers = {
+            "Authorization": f"Bearer {self.access_token}",
+        }
+
+        try:
+            with httpx.Client(timeout=20.0) as client:
+                response = client.delete(
+                    url,
+                    headers=headers,
+                )
+
+            if response.status_code in (200, 204):
+                details = ""
+                if response.text and response.text.strip():
+                    try:
+                        body = response.json()
+                        if isinstance(body, dict) and body.get("message"):
+                            details = f"\nDetails: {body.get('message')}"
+                        else:
+                            details = f"\nDetails: {body}"
+                    except ValueError:
+                        details = f"\nDetails: {response.text.strip()}"
+
+                return (
+                    "Product deleted successfully.\n"
+                    f"Product Name: {name}"
+                    f"{details}"
+                )
+
+            if response.status_code == 401:
+                return (
+                    "Product deletion failed: "
+                    "authentication is invalid or expired."
+                )
+
+            if response.status_code == 403:
+                return (
+                    "Product deletion failed: "
+                    "administrator privileges are required."
+                )
+
+            if response.status_code == 404:
+                return (
+                    "Product deletion failed: "
+                    f"product '{name}' was not found."
+                )
+
+            if response.status_code == 400:
+                return (
+                    "Product deletion failed because the "
+                    "request is invalid.\n"
+                    f"Details: {response.text}"
+                )
+
+            return (
+                f"Product deletion failed. "
+                f"HTTP status: {response.status_code}. "
+                f"Details: {response.text}"
+            )
+
+        except httpx.TimeoutException:
+            return (
+                "Product deletion failed: "
+                "the product service timed out."
+            )
+
+        except httpx.RequestError as exc:
+            return (
+                "Product deletion failed because the "
+                "product service could not be reached.\n"
+                f"Error: {str(exc)}"
+            )
+
+        except Exception as exc:
+            return (
+                "An unexpected error occurred while "
+                f"deleting the product: {str(exc)}"
+            )
+
+
 def create_admin_product_tools(
     access_token: str | None,
     kong_base_url: str = "http://localhost:8000",
@@ -421,6 +552,10 @@ def create_admin_product_tools(
             kong_base_url=kong_base_url,
         ),
         UpdateProductTool(
+            access_token=access_token,
+            kong_base_url=kong_base_url,
+        ),
+        DeleteProductTool(
             access_token=access_token,
             kong_base_url=kong_base_url,
         ),

@@ -94,7 +94,41 @@ def create_customer_agent(
             - Never claim that a product was updated unless
                 update_product confirms successful update.
 
-            4. Authorization:
+            4. Product deletion:
+            - If the user requests deleting or removing a product,
+                check whether the delete_product tool is available.
+            - If delete_product is unavailable, explain that deleting
+                products requires administrator privileges.
+            - Never ask an authenticated administrator to confirm
+                their permissions again.
+            - NEVER call delete_product on an initial deletion request
+                without first returning the product details and
+                obtaining explicit confirmation from the administrator.
+            - When the administrator requests deleting a product by ID
+                or name (and has not yet confirmed after seeing its
+                details):
+                * Retrieve the product first using get_product_by_id
+                  (when an ID is given) or get_product_by_name (when
+                  a name is given).
+                * If the product is not found or the result is ambiguous,
+                  clearly inform the user and ask for clarification
+                  rather than guessing.
+                * Present the full retrieved product details (ID, name,
+                  description, category, and price) and explicitly ask
+                  the administrator to confirm before deleting it.
+            - Only AFTER the administrator explicitly confirms deletion
+                (following the details shown in the conversation),
+                invoke delete_product with the exact product name.
+            - If the administrator declines or cancels, do not call
+                delete_product and confirm that no changes were made.
+            - Report the output returned by delete_product. If
+                delete_product returns an API or validation error,
+                report that error directly and do not claim the tool
+                is unavailable.
+            - Never claim a product was deleted unless
+                delete_product confirms successful deletion.
+
+            5. Authorization:
             - Only perform catalog mutations when the corresponding
                 administrative tool is available.
             - If the tool is unavailable, explain that the operation
@@ -102,7 +136,7 @@ def create_customer_agent(
             - Never ask an authenticated administrator to confirm
                 their permissions again.
 
-            5. Security:
+            6. Security:
             - Never expose access tokens or internal authentication data.
             - Never attempt to bypass backend authorization.
             """

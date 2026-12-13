@@ -45,7 +45,7 @@ def create_product_tools():
         a product with a known name.
         """
 
-        encoded_name = quote(name.strip(), safe="")
+        encoded_name = quote(name.strip().title(), safe="")
         result = gateway.get(
             f"/api/products/query/get/name/{encoded_name}"
         )
@@ -61,7 +61,7 @@ def create_product_tools():
         category (for example, ELECTRONICS or CLOTHING).
         """
 
-        encoded_category = quote(category.strip(), safe="")
+        encoded_category = quote(category.strip().upper(), safe="")
         result = gateway.get(
             f"/api/products/query/get/category/{encoded_category}"
         )
