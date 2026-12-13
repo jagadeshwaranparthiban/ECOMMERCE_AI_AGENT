@@ -25,7 +25,7 @@ def get_public_key():
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
-) -> dict:
+) -> dict | None:
     """
     Validate JWT and return authenticated user's claims.
     """
@@ -35,7 +35,7 @@ def get_current_user(
         token = (credentials.credentials if credentials is not None else None)
 
         if token is None:
-            return {}
+            return None
         
         payload = jwt.decode(
             token,
