@@ -4,6 +4,19 @@ from crewai.tools import tool
 from app.clients.gateway_client import GatewayClient
 
 
+def _serialize_product_list(result) -> str:
+    """Wrap list responses with total_count so the LLM does not miscount items."""
+    if isinstance(result, list):
+        return json.dumps(
+            {
+                "total_count": len(result),
+                "products": result,
+            },
+            default=str,
+        )
+    return json.dumps(result, default=str)
+
+
 def create_product_tools():
 
     gateway = GatewayClient()
@@ -11,15 +24,17 @@ def create_product_tools():
     @tool("get_all_products")
     def get_all_products() -> str:
         """
-        Retrieve all products from the e-commerce catalog.
+        Retrieve all products from the e-commerce catalog along with
+        the exact total_count.
 
         Use this tool when the user wants to browse products,
-        view the catalog, or asks what products are available.
+        view the catalog, ask how many products exist, or asks what
+        products are available.
         """
 
         result = gateway.get("/api/products/query/get/all")
 
-        return json.dumps(result, default=str)
+        return _serialize_product_list(result)
 
     @tool("get_product_by_id")
     def get_product_by_id(product_id: int) -> str:
@@ -55,7 +70,8 @@ def create_product_tools():
     @tool("get_products_by_category")
     def get_products_by_category(category: str) -> str:
         """
-        Retrieve products belonging to a specific category.
+        Retrieve products belonging to a specific category along with
+        the exact total_count.
 
         Use this tool when the user asks for products in a given
         category (for example, ELECTRONICS or CLOTHING).
@@ -66,7 +82,7 @@ def create_product_tools():
             f"/api/products/query/get/category/{encoded_category}"
         )
 
-        return json.dumps(result, default=str)
+        return _serialize_product_list(result)
 
     return [
         get_all_products,
