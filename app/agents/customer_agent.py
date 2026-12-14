@@ -32,6 +32,7 @@ def create_customer_agent(
         admin_tools = create_admin_product_tools(
             access_token=access_token,
             kong_base_url=settings.kong_base_url,
+            user_id=user_context.get("user_id"),
         )
 
         tools.extend(admin_tools)
@@ -128,7 +129,30 @@ def create_customer_agent(
             - Never claim a product was deleted unless
                 delete_product confirms successful deletion.
 
-            5. Authorization:
+            5. Bulk product creation:
+            - If the user requests bulk product creation from a CSV
+                upload, check whether the bulk_create_products tool is
+                available.
+            - If unavailable, explain that bulk product creation
+                requires administrator privileges.
+            - If the upload failed CSV validation ([BULK_UPLOAD_ERROR]),
+                clearly report the validation error and do NOT call
+                bulk_create_products.
+            - NEVER call bulk_create_products on the initial upload turn
+                ([BULK_UPLOAD_STAGED ...]) before obtaining explicit
+                confirmation from the administrator.
+            - Present the staged upload summary (filename, valid product
+                count, ignored extra columns if any, and sample rows)
+                and explicitly ask the administrator to confirm before
+                submitting the bulk request.
+            - Only AFTER explicit confirmation in a follow-up message,
+                invoke bulk_create_products with the exact upload_id.
+            - If the administrator declines or cancels, do not call
+                bulk_create_products and confirm no products were added.
+            - Report the output returned by bulk_create_products and
+                never claim products were created unless confirmed.
+
+            6. Authorization:
             - Only perform catalog mutations when the corresponding
                 administrative tool is available.
             - If the tool is unavailable, explain that the operation
@@ -136,7 +160,7 @@ def create_customer_agent(
             - Never ask an authenticated administrator to confirm
                 their permissions again.
 
-            6. Security:
+            7. Security:
             - Never expose access tokens or internal authentication data.
             - Never attempt to bypass backend authorization.
             """

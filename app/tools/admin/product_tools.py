@@ -4,6 +4,11 @@ from urllib.parse import quote
 import httpx
 from pydantic import BaseModel, Field
 from crewai.tools import BaseTool
+from app.services.bulk_upload_service import (
+    delete_staged_bulk_upload,
+    load_staged_bulk_upload,
+    normalize_product_name,
+)
 
 
 class CreateProductInput(BaseModel):
@@ -71,7 +76,7 @@ class CreateProductTool(BaseTool):
         price: Decimal,
     ) -> str:
 
-        name = name.strip()
+        name = normalize_product_name(name)
         description = description.strip()
         category = category.strip()
 
@@ -258,7 +263,11 @@ class UpdateProductTool(BaseTool):
                 stripped = value.strip()
                 if not stripped:
                     return f"Product update failed: {label} cannot be empty."
-                payload[field_key] = stripped
+                payload[field_key] = (
+                    normalize_product_name(stripped)
+                    if field_key == "name"
+                    else stripped
+                )
 
         if price is not None:
             if price <= 0:
@@ -450,7 +459,7 @@ class DeleteProductTool(BaseTool):
     )
 
     def _run(self, name: str) -> str:
-        name = name.strip()
+        name = normalize_product_name(name)
 
         if not name:
             return "Product deletion failed: product name cannot be empty."
@@ -538,9 +547,157 @@ class DeleteProductTool(BaseTool):
             )
 
 
+class BulkCreateProductsInput(BaseModel):
+    upload_id: str = Field(
+        description="Staged CSV upload ID returned when the admin uploaded the CSV file."
+    )
+
+
+class BulkCreateProductsTool(BaseTool):
+
+    name: str = "bulk_create_products"
+
+    description: str = """
+    Creates multiple products (up to 10,000) in the e-commerce catalog
+    from a previously validated and staged CSV upload.
+
+    Use this tool ONLY AFTER showing the staged upload summary
+    (filename, valid product count, sample rows, and any ignored extra
+    columns) to the authorized administrator and receiving their explicit
+    confirmation to proceed. Never call this tool on the initial upload
+    turn before the administrator confirms.
+
+    Required inputs:
+    - upload_id: The staged bulk upload ID from the conversation context
+
+    The operation is performed through the product-command
+    microservice. Returns the result of the bulk creation operation.
+    """
+
+    args_schema: Type[BaseModel] = BulkCreateProductsInput
+
+    # Internal credentials/identity. Not part of the LLM input schema.
+    access_token: str = Field(
+        exclude=True,
+        repr=False,
+    )
+
+    kong_base_url: str = Field(
+        default="http://localhost:8000",
+        exclude=True,
+        repr=False,
+    )
+
+    user_id: str | None = Field(
+        default=None,
+        exclude=True,
+        repr=False,
+    )
+
+    def _run(self, upload_id: str) -> str:
+        upload_id = upload_id.strip()
+        if not upload_id:
+            return "Bulk product creation failed: upload_id cannot be empty."
+
+        try:
+            record = load_staged_bulk_upload(
+                upload_id=upload_id,
+                user_id=self.user_id,
+            )
+        except (ValueError, FileNotFoundError, PermissionError) as exc:
+            return f"Bulk product creation failed: {exc}"
+        except Exception as exc:
+            return (
+                "Bulk product creation failed while loading staged upload: "
+                f"{exc}"
+            )
+
+        products = record.get("products") or []
+        if not products:
+            return "Bulk product creation failed: staged upload contains no products."
+
+        url = f"{self.kong_base_url.rstrip('/')}/api/products/command/add/bulk"
+        headers = {
+            "Authorization": f"Bearer {self.access_token}",
+            "Content-Type": "application/json",
+        }
+
+        try:
+            with httpx.Client(timeout=120.0) as client:
+                response = client.post(
+                    url,
+                    json=products,
+                    headers=headers,
+                )
+
+            if response.status_code in (200, 201):
+                delete_staged_bulk_upload(upload_id)
+                message = "Bulk products added successfully."
+                if response.text and response.text.strip():
+                    try:
+                        body = response.json()
+                        if isinstance(body, dict) and body.get("message"):
+                            message = str(body["message"])
+                        else:
+                            message = str(body)
+                    except ValueError:
+                        message = response.text.strip()
+
+                return (
+                    "Bulk product creation succeeded.\n"
+                    f"Products submitted: {len(products)}\n"
+                    f"Message: {message}"
+                )
+
+            if response.status_code == 401:
+                return (
+                    "Bulk product creation failed: "
+                    "authentication is invalid or expired."
+                )
+
+            if response.status_code == 403:
+                return (
+                    "Bulk product creation failed: "
+                    "administrator privileges are required."
+                )
+
+            if response.status_code == 400:
+                return (
+                    "Bulk product creation failed because the "
+                    "provided product data is invalid.\n"
+                    f"Details: {response.text}"
+                )
+
+            return (
+                f"Bulk product creation failed. "
+                f"HTTP status: {response.status_code}. "
+                f"Details: {response.text}"
+            )
+
+        except httpx.TimeoutException:
+            return (
+                "Bulk product creation failed: "
+                "the product service timed out."
+            )
+
+        except httpx.RequestError as exc:
+            return (
+                "Bulk product creation failed because the "
+                "product service could not be reached.\n"
+                f"Error: {str(exc)}"
+            )
+
+        except Exception as exc:
+            return (
+                "An unexpected error occurred while "
+                f"creating bulk products: {str(exc)}"
+            )
+
+
 def create_admin_product_tools(
     access_token: str | None,
     kong_base_url: str = "http://localhost:8000",
+    user_id: str | None = None,
 ) -> list[BaseTool]:
 
     if not access_token:
@@ -558,5 +715,10 @@ def create_admin_product_tools(
         DeleteProductTool(
             access_token=access_token,
             kong_base_url=kong_base_url,
+        ),
+        BulkCreateProductsTool(
+            access_token=access_token,
+            kong_base_url=kong_base_url,
+            user_id=user_id,
         ),
     ]
