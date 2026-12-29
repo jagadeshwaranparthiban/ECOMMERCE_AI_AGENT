@@ -40,7 +40,12 @@ jobs:
         run: python -m compileall -q app
 
       - name: Run unit tests
-        run: pytest --ignore=tests/test_create_product.py
+        run: |
+          if [ -d tests ] && find tests -type f \( -name "test_*.py" -o -name "*_test.py" \) ! -name "test_create_product.py" -print -quit | grep -q .; then
+            pytest --ignore=tests/test_create_product.py
+          else
+            echo "No unit tests found yet; skipping pytest."
+          fi
 
   docker:
     name: Build & Push Docker Image
